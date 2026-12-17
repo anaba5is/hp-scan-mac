@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-cp -R src resources build.sh "$dir"
+cp -R src resources tests build.sh "$dir"
 cd "$dir"
 mkdir local
 printf '127.0.0.1\nTEST-UUID\n' > local/device.txt
@@ -20,3 +20,12 @@ app='build/HP Scan.app'
 test "$(plutil -extract LSUIElement raw "$app/Contents/Info.plist")" = true
 cmp local/device.txt "$app/Contents/Resources/device.txt"
 echo "Build, signing and scan ticket checks passed."
+tools=/Library/Developer/CommandLineTools
+if [[ -x "$tools/usr/bin/clang" ]]; then
+ compiler=("$tools/usr/bin/clang" -isysroot "$tools/SDKs/MacOSX.sdk" -B"$tools/usr/bin")
+else
+ compiler=(xcrun clang)
+fi
+"${compiler[@]}" -fobjc-arc -framework Foundation -Isrc tests/status_test.m -o status-test
+./status-test
+echo 'Scanner state and fault checks passed.'

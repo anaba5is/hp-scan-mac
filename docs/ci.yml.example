@@ -1,0 +1,19 @@
+name: macOS smoke test
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Reject tracked pairing files, scans and builds
+        run: bash tests/check-tracked.sh
+      - name: Build and test with synthetic scanner data
+        run: bash tests/smoke.sh
