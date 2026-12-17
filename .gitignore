@@ -5,3 +5,14 @@
 *.part
 *.pem
 .DS_Store
+
+*.key
+*.pfx
+*.p12
+*.log
+.env
+*.crt
+*.cer
+*.jpg
+*.jpeg
+*.tiff

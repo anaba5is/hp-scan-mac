@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a setup, scanning, or PDF problem.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a security concern, follow SECURITY.md. Issues are public.
+        Omit scans, screenshots, raw logs, paths, credentials, network details, and device IDs.
+  - type: input
+    id: setup
+    attributes:
+      label: Printer model, macOS version, and app release or commit
+      description: Include what you know. Omit the serial number.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce the problem?
+      description: Use blank or numbered test sheets. Include the menu action and whether Keep scanning new stacks was enabled.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened?
+      description: For scan problems, mention whether paper moved, whether a PDF appeared, and any error message with identifying details removed.
+    validations:
+      required: true

@@ -1,69 +1,71 @@
 # HP Scan for Mac
 
-Turn a stack of paper into one color PDF. Load the top feeder face up. Click the scanner icon in the Mac menu bar and choose **Scan One Side** or **Scan Both Sides**. Finder reveals the finished scan in **Documents → HP Scans**.
+Scan a stack of paper from the Mac menu bar. Choose **Scan one side** or **Scan both sides** and Finder reveals a single, timestamped color PDF in **Documents → HP Scans**.
 
-This independent macOS app uses the printer’s built-in eSCL (AirScan) service. It needs no HP account, cloud service, shared folder, or Mac password on the printer. It is not affiliated with HP.
+<p>
+  <img src="docs/ready.png" width="320" alt="HP Scan menu with paper ready and one-sided and two-sided scan buttons">
+  <img src="docs/offline.png" width="320" alt="HP Scan menu with guidance for reconnecting an offline printer">
+</p>
 
-## Compatibility
+*Simulated previews of the ready and offline states.*
 
-The reference printer is the **HP LaserJet Pro MFP M426fdw**. Its feeder produced a seven-page single-sided PDF at 300 dpi. In duplex trials, one sheet produced two PDF pages, and two sheets produced four. Other models need eSCL over HTTPS, feeder status reporting, and native PDF output. Two-sided scanning also requires a duplex feeder. A printer that supports two-sided printing may only scan one side at a time.
+## Will it work with my printer?
 
-## Everyday use
+The **HP LaserJet Pro MFP M426fdw** produced a seven-page PDF in a one-sided test. In two-sided tests, one sheet produced two pages and two sheets produced four. Both modes use 300 dpi color.
 
-- **Scan One Side** and **Scan Both Sides** each process one stack. If the feeder is empty the app waits up to five minutes. Choose **Stop Waiting** to cancel before scanning begins.
-- **Open HP Scans** opens your destination folder.
-- **Keep Scanning Stacks** is optional. Turn it on, then choose a side mode. Each new stack becomes a separate PDF. Stop continuous scanning before loading anything for copying or faxing.
+Other models are unverified. The app uses the top document feeder and needs eSCL (AirScan) over HTTPS, feeder status reporting, a device UUID, and native PDF output. Two-sided scanning requires a duplex feeder. Some printers can print on both sides but scan only one.
 
-There is no Dock window. The menu bar icon stays idle until you choose a scan. To show it at login, add the installed app to **System Settings → General → Login Items & Extensions**.
+## Set up once
 
-## Set up your printer
+1. Connect the printer and Mac to the same trusted network. Tap the printer’s network icon and note its IPv4 address.
+2. [Download and unzip the source](https://github.com/anaba5is/hp-scan-mac/archive/refs/heads/main.zip) or clone this repository. Open Terminal in the project folder. If you need Apple’s Command Line Tools, run `xcode-select --install` and wait for installation to finish.
+3. Double-click `setup.command` in Finder. Enter the address from your printer screen and confirm the model. When Finder reveals **HP Scan**, open it.
+4. Allow **Local Network** and **Documents** access when prompted. Look for the scanner icon in the menu bar. HP Scan has no Dock window.
 
-1. Connect the Mac and printer to the same trusted network. On the printer, tap the network icon and note its IPv4 address.
-2. Install Apple’s Command Line Tools if needed with `xcode-select --install`.
-3. Download and unzip the source from GitHub or clone the repository. In Terminal, open the project directory. Replace `PRINTER_IP` below with the address from the printer screen.
+<details>
+<summary>Prefer to set up in Terminal?</summary>
+
+Replace `PRINTER_IP` with the address on the printer screen and run the following command.
 
 ```sh
 ./configure.sh PRINTER_IP
+```
+
+Check that the model shown matches your printer. Then build and open the app.
+
+```sh
 ./build.sh
 open "build/HP Scan.app"
 ```
 
-Allow **Local Network** and **Documents** access when macOS asks. For Spotlight access, copy the built app to your Applications folder.
+</details>
 
-Setup creates local configuration that Git ignores. The first connection trusts the address you enter. Pair only on a trusted network and verify the model shown. The app checks the printer’s identity and pins its HTTPS public key. If the IP address changes, you replace the printer or its public key changes, verify the device before configuring and building again. Keep your configured app and setup files private.
+To keep the app handy, copy `build/HP Scan.app` to Applications. You can add that copy to **System Settings → General → Login Items & Extensions**. Opening the app leaves it idle until you choose a scan mode.
 
-## Try a scan
+## Scan a stack
 
-Use two test sheets with large numbers 1 and 2 on the first sheet’s front and back, then 3 and 4 on the second. Mark the top edge of each side.
+Load the pages face up in the top feeder. Click the scanner icon, then choose **Scan one side** or **Scan both sides**. You can also choose the mode first and load paper within five minutes. **Stop waiting** cancels before scanning begins.
 
-- **One-sided** should produce pages 1 and 3.
-- **Two-sided** should produce pages 1, 2, 3, and 4. Check that each page is upright.
-
-Leave the app open while the PDF downloads. Check the saved file before discarding originals. If macOS syncs your Documents folder to iCloud, your scans may sync too.
+For several separate PDFs, select **Keep scanning new stacks** before choosing a mode. Load the next stack after the previous PDF saves. **Choose Stop scanning stacks before copying or faxing** so the app won’t scan those pages too.
 
 ## Troubleshooting
 
-- **Printer unavailable** — Wake the printer, confirm its address, and check System Settings → Privacy & Security → Local Network.
-- **Waiting for paper** — Slide the pages into the top feeder until the printer detects them. Check for a jam or another active job.
-- **Scan interrupted** — Check the printer screen and output folder before retrying. The app avoids repeating a scan request automatically. A partial download may remain as a hidden `.part` file.
-- **Nothing saved** — Check available disk space and Documents access under Privacy & Security → Files & Folders.
+| What you see | What to try |
+| --- | --- |
+| Offline | Wake the printer, check Wi-Fi and Local Network access, then click the refresh arrow. If the address changed, repeat setup and replace your installed copy. |
+| Feeder empty | Slide the stack in until the printer detects it. Check the feeder cover and printer screen for a jam. |
+| Two-sided mode unavailable | Try one-sided scanning. The printer must report duplex feeder support. |
+| Scan interrupted | Check the printer and **Open HP Scans** before retrying. The app avoids resubmitting a scan automatically. A hidden `.part` file may remain after an interrupted transfer. |
+| Cannot save | Check free disk space and **System Settings → Privacy & Security → Files & Folders** for Documents access. |
 
-## How it works
+## Privacy and design
 
-The app checks `ScannerCapabilities` and `ScannerStatus`, then submits an XML request to `ScanJobs`. The printer assembles the PDF and the app downloads it from the job’s `NextDocument` endpoint. macOS PDFKit checks that the file opens and has a readable last page before the app gives it a timestamped filename.
+The app talks directly to the printer. No HP account, network share, or cloud service is required. If you sync Documents with iCloud or share the folder, those settings also apply to your scans.
 
-## Development
+The first setup trusts the address you enter. The app then checks the printer’s identity and pins its HTTPS public key. If the printer or key changes, verify the device before pairing again. Keep the configured app and the `local/` folder private.
 
-Run `./tests/smoke.sh` on macOS to build against a dummy configuration and check both XML requests without connecting to a scanner. The test runs in a temporary directory. After pairing, run `"build/HP Scan.app/Contents/MacOS/HPScan" --check` for a read-only feeder check. The standard build uses local ad hoc signing. Distribute the source, never a configured build.
+The printer creates the PDF. The app retrieves it through eSCL and uses macOS PDFKit to check that the file opens and its last page is readable. The initial investigation used [node-hp-scan-to](https://github.com/manuc66/node-hp-scan-to) for feeder detection. The native app runs independently of Node.js.
 
-The initial investigation used [node-hp-scan-to](https://github.com/manuc66/node-hp-scan-to) to detect feeder activity. This implementation communicates with eSCL directly using macOS tools and frameworks. It has no Node.js dependency.
+[Report a printer or bug](https://github.com/anaba5is/hp-scan-mac/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
-## Contributing
-
-To report compatibility or a bug, include the model, firmware version, macOS version, selected mode, expected and actual page counts, and any redacted error message. For code changes, describe how you tested the change and whether you used hardware or simulated responses.
-
-Please keep scans, device identifiers, network addresses, certificates, local configuration, and built apps out of issues and pull requests. Use synthetic examples for tests.
-
-## License
-
-[MIT](LICENSE)
+This is an independent project unaffiliated with HP.

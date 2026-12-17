@@ -1,0 +1,52 @@
+name: Printer compatibility
+description: Share results from a working or partially working printer.
+title: "[Compatibility] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use numbered test sheets as described in the README. Report results in words only.
+        Keep scans, logs, network details, device IDs, and configured apps private.
+  - type: input
+    id: model
+    attributes:
+      label: Printer model
+      description: Include the model suffix. Omit the serial number.
+      placeholder: HP LaserJet Pro MFP M426fdw
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: macOS version and app release or commit, if known
+  - type: dropdown
+    id: simplex
+    attributes:
+      label: Scan One Side
+      options:
+        - Correct PDF
+        - Incorrect PDF
+        - No PDF
+        - Not tested
+    validations:
+      required: true
+  - type: dropdown
+    id: duplex
+    attributes:
+      label: Scan Both Sides
+      options:
+        - Correct PDF
+        - Incorrect PDF
+        - No PDF
+        - No duplex feeder
+        - Not tested
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Test results
+      description: Include how many sheets you loaded, PDF page order, and any rotated or missing sides. If setup failed, describe where it stopped.
+      placeholder: Two sheets. One side gave pages 1 and 3. Both sides gave 1, 2, 3, 4, all upright.
+    validations:
+      required: true
