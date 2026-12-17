@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cp -R src resources build.sh "$dir"
+cd "$dir"
+mkdir local
+printf '127.0.0.1\nTEST-UUID\n' > local/device.txt
+echo placeholder > local/key.pem
+for file in resources/{ticket,duplex}.xml; do
+  xmllint --noout "$file"
+  grep -q '>Feeder<' "$file"
+  grep -q '>application/pdf<' "$file"
+done
+grep -q '<scan:Duplex>false</scan:Duplex>' resources/ticket.xml
+sed 's/>false</>true</' resources/ticket.xml | cmp - resources/duplex.xml
+./build.sh
+app='build/HP Scan.app'
+test "$(plutil -extract LSUIElement raw "$app/Contents/Info.plist")" = true
+cmp local/device.txt "$app/Contents/Resources/device.txt"
+echo "Build, signing and scan ticket checks passed."

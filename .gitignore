@@ -1,0 +1,7 @@
+/local/
+/build/
+*.app/
+*.pdf
+*.part
+*.pem
+.DS_Store
