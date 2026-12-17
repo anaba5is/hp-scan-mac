@@ -29,3 +29,5 @@ fi
 "${compiler[@]}" -fobjc-arc -framework Foundation -Isrc tests/status_test.m -o status-test
 ./status-test
 echo 'Scanner state and fault checks passed.'
+"${compiler[@]}" -fobjc-arc -framework Foundation -Isrc tests/names_test.m -o names-test
+./names-test

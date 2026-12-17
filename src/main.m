@@ -1,4 +1,7 @@
+#import "Names.h"
 #import <Cocoa/Cocoa.h>
+static NSString *requestedName;
+static NSTextField *nameField;
 #import <PDFKit/PDFKit.h>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -152,18 +155,14 @@ static BOOL scan(void) {
                 @"Partial data may remain in HP Scans.");
     return NO;
   }
-  NSDateFormatter *f = [NSDateFormatter new];
-  f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-  f.dateFormat = @"yyyy-MM-dd_HH-mm-ss";
-  NSString *file =
-      [dir stringByAppendingPathComponent:
-               [NSString stringWithFormat:@"HP Scan %@.pdf",
-                                          [f stringFromDate:NSDate.date]]];
-  if (link(tmp.fileSystemRepresentation, file.fileSystemRepresentation)) {
+  NSString *file = publishPDF(tmp, dir, requestedName);
+  if (!file && requestedName.length)
+    file = publishPDF(tmp, dir, @"");
+  if (!file) {
     fail([@"PDF retained at " stringByAppendingString:tmp]);
     return NO;
   }
-  unlink(tmp.fileSystemRepresentation);
+  UI(nameField.stringValue = @"");
   UI([[NSWorkspace sharedWorkspace]
          activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:file] ]];
      busy = NO; stopItem.enabled = quitItem.enabled = YES;
@@ -449,6 +448,14 @@ static void displayReading(NSString *s) {
          @"Files & Folders.");
     return;
   }
+  requestedName = scanName(nameField.stringValue);
+  if (!requestedName) {
+    show(@"Choose a shorter name", @"Use a name like Car insurance. Avoid "
+                                   @"slashes, colons and a leading dot.");
+    [nameField selectText:nil];
+    return;
+  }
+  nameField.enabled = NO;
   duplex = sender == two;
   continuous = repeat.state == NSControlStateValueOn;
   cancelled = NO;
@@ -464,7 +471,8 @@ static void displayReading(NSString *s) {
       runScanner();
     }
     UI(
-        active = busy = continuous = NO; one.hidden = two.hidden = NO;
+        active = busy = continuous = NO; nameField.enabled = YES;
+        requestedName = nil; one.hidden = two.hidden = NO;
         refresh.enabled = repeat.enabled = quitItem.enabled = YES;
         repeat.state = NSControlStateValueOff; [self toggle:repeat];
         stopItem.hidden = YES; bar.button.title = sticky ? @" !" : @"";
@@ -505,24 +513,38 @@ static void displayReading(NSString *s) {
   panel.behavior = NSPopoverBehaviorTransient;
   panel.delegate = self;
   NSViewController *vc = [NSViewController new];
-  vc.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 356, 365)];
+  vc.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 356, 434)];
   panel.contentViewController = vc;
   NSImageView *logo =
       [NSImageView imageViewWithImage:NSApp.applicationIconImage];
-  logo.frame = NSMakeRect(14, 300, 54, 54);
+  logo.frame = NSMakeRect(14, 369, 54, 54);
   [vc.view addSubview:logo];
-  label(@"HP Scan", NSMakeRect(74, 324, 210, 26), 19, NSFontWeightBold);
-  indicator = [[NSImageView alloc] initWithFrame:NSMakeRect(75, 303, 16, 16)];
+  label(@"HP Scan", NSMakeRect(74, 393, 210, 26), 19, NSFontWeightBold);
+  indicator = [[NSImageView alloc] initWithFrame:NSMakeRect(75, 372, 16, 16)];
   [vc.view addSubview:indicator];
   connection =
-      label(@"", NSMakeRect(96, 300, 196, 21), 13, NSFontWeightSemibold);
-  refresh = actionButton(@"", @"arrow.clockwise", NSMakeRect(298, 307, 40, 36),
+      label(@"", NSMakeRect(96, 369, 196, 21), 13, NSFontWeightSemibold);
+  refresh = actionButton(@"", @"arrow.clockwise", NSMakeRect(298, 376, 40, 36),
                          self, @selector(probe:));
   refresh.toolTip = @"Check printer again";
   [refresh setAccessibilityLabel:refresh.toolTip];
-  heading = label(@"", NSMakeRect(22, 257, 318, 30), 20, NSFontWeightSemibold);
-  hint = label(@"", NSMakeRect(22, 200, 314, 55), 13, NSFontWeightRegular);
+  heading = label(@"", NSMakeRect(22, 326, 318, 30), 20, NSFontWeightSemibold);
+  hint = label(@"", NSMakeRect(22, 269, 314, 55), 13, NSFontWeightRegular);
   hint.textColor = NSColor.secondaryLabelColor;
+
+  label(@"PDF name", NSMakeRect(22, 245, 92, 22), 13, NSFontWeightSemibold);
+  label(@"Optional", NSMakeRect(98, 245, 180, 22), 12, NSFontWeightRegular)
+      .textColor = NSColor.secondaryLabelColor;
+  nameField = [[NSTextField alloc] initWithFrame:NSMakeRect(20, 209, 315, 32)];
+  nameField.bezelStyle = NSTextFieldRoundedBezel;
+  nameField.controlSize = NSControlSizeLarge;
+  nameField.font = [NSFont systemFontOfSize:14];
+  nameField.placeholderString = @"Use date and time";
+  nameField.toolTip =
+      @"Leave blank for a timestamp. Repeated names get a number.";
+  nameField.usesSingleLineMode = YES;
+  [nameField setAccessibilityLabel:@"PDF name (optional)"];
+  [vc.view addSubview:nameField];
   for (int i = 0; i < 2; i++) {
     ScanButton *b = [[ScanButton alloc]
         initWithFrame:NSMakeRect(16 + 164 * i, 121, 160, 83)];

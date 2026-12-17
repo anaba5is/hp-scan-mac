@@ -1,6 +1,6 @@
 # HP Scan for Mac
 
-Scan a stack of paper from the Mac menu bar. Choose **Scan one side** or **Scan both sides** and Finder reveals a single, timestamped color PDF in **Documents → HP Scans**.
+Scan a stack of paper from the Mac menu bar. Choose **Scan one side** or **Scan both sides** and Finder reveals a single color PDF in **Documents → HP Scans**.
 
 <p>
   <img src="docs/ready.png" width="320" alt="HP Scan menu with paper ready and one-sided and two-sided scan buttons">
@@ -44,7 +44,13 @@ To keep the app handy, copy `build/HP Scan.app` to Applications. You can add tha
 
 ## Scan a stack
 
-Load the pages face up in the top feeder. Click the scanner icon, then choose **Scan one side** or **Scan both sides**. You can also choose the mode first and load paper within five minutes. **Stop waiting** cancels before scanning begins.
+1. Load the pages face up in the top feeder and click the scanner icon. The panel checks the printer and feeder while open.
+2. Optionally type a **PDF name**, such as `Car insurance`. Leave it blank to use the date and time.
+3. Choose **Scan one side** or **Scan both sides**. Finder selects your PDF when it’s ready.
+
+The app adds `.pdf` and keeps existing files intact. If `Car insurance.pdf` already exists, the next file becomes `Car insurance 2.pdf`. Continuous mode reuses the name for that session. You can still rename any file in Finder.
+
+You can also choose the mode first and load paper within five minutes. **Stop waiting** cancels before scanning begins.
 
 For several separate PDFs, select **Keep scanning new stacks** before choosing a mode. Load the next stack after the previous PDF saves. **Choose Stop scanning stacks before copying or faxing** so the app won’t scan those pages too.
 
