@@ -18,7 +18,7 @@ body:
     id: steps
     attributes:
       label: How can we reproduce the problem?
-      description: Use blank or numbered test sheets. Include the menu action and whether Keep scanning new stacks was enabled.
+      description: Use blank or numbered test sheets. Include the menu action and whether Scan more stacks automatically was enabled.
     validations:
       required: true
   - type: textarea

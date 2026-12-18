@@ -18,7 +18,7 @@ The script builds and signs a temporary app with dummy settings, checks the one-
 
 ## Test on hardware
 
-Follow the [setup instructions](README.md#set-up-once). To check connectivity and feeder status without moving paper, run the following command.
+Follow the [setup instructions](README.md#get-started). To check connectivity and feeder status without moving paper, run the following command.
 
 ```sh
 "build/HP Scan.app/Contents/MacOS/HPScan" --check
@@ -28,10 +28,10 @@ Use two sheets of scrap paper. Mark the first sheet’s front and back **1** and
 
 | Test | Expected result |
 | --- | --- |
-| Empty feeder | Choose a mode, then **Stop waiting**. Loading paper afterward should leave it untouched. |
+| Empty feeder | Choose a mode, then **Cancel scan**. Loading paper afterward should leave it untouched. |
 | One side | One PDF with pages 1 and 3, in order. |
 | Both sides | One PDF with pages 1, 2, 3, and 4, in order and upright. |
-| Keep scanning new stacks | Load the sheets separately, waiting for each PDF to save. Expect two distinct files. Stop continuous scanning afterward. |
+| Scan more stacks automatically | Load the sheets separately, waiting for each PDF to save. Expect two distinct files. Stop continuous scanning afterward. |
 
 Check the files in **Documents → HP Scans**. Report unexpected rotation, missing backs, blank pages, or repeated scans.
 

@@ -1,4 +1,6 @@
 #import "Names.h"
+#define TEST_RENAME
+#import "Review.h"
 #include <assert.h>
 int main() {
   @autoreleasepool {
@@ -28,6 +30,17 @@ int main() {
     assert([[NSString stringWithContentsOfFile:@"Insurance.pdf"
                                       encoding:NSUTF8StringEncoding
                                          error:nil] isEqual:@"1"]);
-    NSLog(@"Filename checks passed");
+    NSString *source = [dir stringByAppendingPathComponent:@"Insurance 2.pdf"];
+    assert(!renameReviewed(source, @"../escape"));
+    assert(!renameReviewed(source, @""));
+    assert([renameReviewed(source, @"Insurance 2") isEqual:source]);
+    NSString *renamed = renameReviewed(source, @"Notes");
+    assert([renamed.lastPathComponent isEqual:@"Notes.pdf"]);
+    NSString *duplicate = renameReviewed(renamed, @"Insurance");
+    assert([duplicate.lastPathComponent isEqual:@"Insurance 2.pdf"]);
+    assert([[NSString stringWithContentsOfFile:@"Insurance.pdf"
+                                      encoding:NSUTF8StringEncoding
+                                         error:nil] isEqual:@"1"]);
+    NSLog(@"Filename and duplicate checks passed");
   }
 }

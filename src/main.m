@@ -1,7 +1,8 @@
 #import "Names.h"
+#import "Review.h"
 #import <Cocoa/Cocoa.h>
-static NSString *requestedName;
-static NSTextField *nameField;
+#include <arpa/inet.h>
+
 #import <PDFKit/PDFKit.h>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -22,6 +23,30 @@ static NSImageView *indicator;
 static NSPopover *panel;
 static NSString *uuid;
 static BOOL probing, sticky;
+static NSMutableArray<NSString *> *pending;
+static NSButton *reviewButton;
+static void nextReview(void) {
+  if (reviews.count)
+    return;
+  while (pending.count) {
+    NSString *path = pending.firstObject;
+    [pending removeObjectAtIndex:0];
+    if (![NSFileManager.defaultManager fileExistsAtPath:path])
+      continue;
+    [panel performClose:nil];
+    [[Review new] present:path];
+    if (reviews.count)
+      break;
+  }
+}
+static void reviewScan(NSString *path) {
+  if (!pending)
+    pending = [NSMutableArray array];
+  if (![pending containsObject:path])
+    [pending addObject:path];
+  nextReview();
+}
+
 static NSUInteger generation;
 
 static NSColor *teal(void) {
@@ -44,8 +69,12 @@ static void show(NSString *a, NSString *b) {
   heading.stringValue = a;
   hint.stringValue = b;
   bar.button.toolTip = [NSString stringWithFormat:@"HP Scan — %@. %@", a, b];
-  bar.button.title = active ? (busy ? @" Scanning…" : @" Waiting") : @"";
-  stopItem.title = continuous ? @"Stop scanning stacks" : @"Stop waiting";
+  bar.button.title =
+      active ? (busy ? @" Scanning…" : (continuous ? @" Auto on" : @" Waiting"))
+             : @"";
+  stopItem.title =
+      busy ? @"Saving your PDF…"
+           : (continuous ? @"Stop automatic scanning" : @"Cancel scan");
 }
 static void status(NSString *a, NSString *b) {
   UI(show(a, b); if (busy)
@@ -67,9 +96,9 @@ static NSString *request(NSString *endpoint, NSArray *extra) {
   NSTask *t = [NSTask new];
   t.launchPath = @"/usr/bin/curl";
   NSMutableArray *args = [@[
-    @"-q", @"--noproxy", @"*", @"-kfSs", @"--pinnedpubkey",
-    [resources stringByAppendingPathComponent:@"key.pem"], @"--connect-timeout",
-    @"4", @"--max-time",
+    @"-q", @"--proto", @"=https", @"--noproxy", @"*", @"-kfSs",
+    @"--pinnedpubkey", [resources stringByAppendingPathComponent:@"key.pem"],
+    @"--connect-timeout", @"4", @"--max-time",
     [endpoint hasSuffix:@"NextDocument"]
         ? @"1800"
         : ([endpoint isEqual:@"ScannerStatus"] ? @"6" : @"15")
@@ -155,17 +184,13 @@ static BOOL scan(void) {
                 @"Partial data may remain in HP Scans.");
     return NO;
   }
-  NSString *file = publishPDF(tmp, dir, requestedName);
-  if (!file && requestedName.length)
-    file = publishPDF(tmp, dir, @"");
+  NSString *file = publishPDF(tmp, dir, @"");
   if (!file) {
     fail([@"PDF retained at " stringByAppendingString:tmp]);
     return NO;
   }
-  UI(nameField.stringValue = @"");
-  UI([[NSWorkspace sharedWorkspace]
-         activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:file] ]];
-     busy = NO; stopItem.enabled = quitItem.enabled = YES;
+
+  UI(reviewScan(file); busy = NO; stopItem.enabled = quitItem.enabled = YES;
      show(@"PDF saved", continuous
                             ? @"Ready for another stack. Stop before copying."
                             : @"Your PDF is in Documents → HP Scans."););
@@ -222,8 +247,8 @@ static void runScanner(void) {
       UI(badge(@"Connected", NSColor.systemGreenColor,
                @"checkmark.circle.fill"));
       if ([s isEqual:@"loaded"]) {
-        status(@"Paper detected",
-               @"Scanning in four seconds. Choose Stop to cancel.");
+        status(@"Paper detected", @"Starting in four seconds. Remove the pages "
+                                  @"or cancel below to stop.");
         sleep(4);
         if (cancelled)
           return;
@@ -242,8 +267,8 @@ static void runScanner(void) {
             continuous ? @"Continuous scanning is on" : @"Load the top feeder",
             continuous
                 ? @"Every stack will be scanned. Stop before copying or faxing."
-                : @"Load pages face up within five minutes. Scanning will "
-                  @"start automatically.");
+                : @"Place pages face up within five minutes. Scanning starts "
+                  @"automatically.");
       else
         status(@"Check the printer", @"Waiting for the scanner to be ready. "
                                      @"Check for a jam or another job.");
@@ -343,11 +368,11 @@ static void displayReading(NSString *s) {
          @"Scan, then press refresh.");
   } else if (loaded || empty) {
     badge(@"Connected", NSColor.systemGreenColor, @"checkmark.circle.fill");
-    show(loaded ? @"Paper ready" : @"Feeder empty",
-         loaded ? @"Choose which sides to scan. Your stack will be saved as "
-                  @"one PDF."
-                : @"Place pages face up in the top feeder. You can also choose "
-                  @"a mode first.");
+    show(loaded ? @"Ready to scan" : @"Load your pages",
+         loaded ? @"Choose which sides to scan. You can name the PDF while you "
+                  @"review it."
+                : @"Place pages face up in the top feeder. You can name the "
+                  @"PDF after scanning.");
   } else if (advice(s)) {
     badge(@"Needs attention", NSColor.systemOrangeColor,
           @"exclamationmark.triangle.fill");
@@ -369,6 +394,8 @@ static void displayReading(NSString *s) {
   if (active || probing)
     return;
   if (sender == refresh) {
+    one.hidden = two.hidden = NO;
+    stopItem.hidden = YES;
     sticky = NO;
     bar.button.title = @"";
   }
@@ -406,12 +433,71 @@ static void displayReading(NSString *s) {
     show(@"Checking the feeder",
          @"Looking for your printer on the local network.");
   }
+  reviewButton.title =
+      reviews.count ? @" Resume review" : @" Review saved scans";
   [self probe:nil];
   self.timer = [NSTimer scheduledTimerWithTimeInterval:4
                                                repeats:YES
                                                  block:^(NSTimer *t) {
                                                    [self probe:nil];
                                                  }];
+}
+- (void)reviewSaved:(id)sender {
+  if (reviews.count) {
+    [panel performClose:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+    NSWindow *w = ((Review *)reviews.anyObject).window;
+    [w deminiaturize:nil];
+    [w makeKeyAndOrderFront:nil];
+    return;
+  }
+  NSMenu *m = [[NSMenu alloc] initWithTitle:@"Saved scans"];
+  NSArray *files = [NSFileManager.defaultManager
+        contentsOfDirectoryAtURL:[NSURL fileURLWithPath:dir]
+      includingPropertiesForKeys:@[
+        NSURLContentModificationDateKey, NSURLIsRegularFileKey,
+        NSURLIsSymbolicLinkKey
+      ]
+                         options:NSDirectoryEnumerationSkipsHiddenFiles
+                           error:nil];
+  NSMutableArray *items = [NSMutableArray array];
+  for (NSURL *url in files) {
+    if (![url.pathExtension.lowercaseString isEqual:@"pdf"])
+      continue;
+    NSDictionary *r = [url resourceValuesForKeys:@[
+      NSURLContentModificationDateKey, NSURLIsRegularFileKey,
+      NSURLIsSymbolicLinkKey
+    ]
+                                           error:nil];
+    if ([r[NSURLIsRegularFileKey] boolValue] &&
+        ![r[NSURLIsSymbolicLinkKey] boolValue])
+      [items addObject:@[
+        url, r[NSURLContentModificationDateKey] ?: NSDate.distantPast
+      ]];
+  }
+  [items sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
+    return [b[1] compare:a[1]];
+  }];
+  NSMenuItem *tip = [m addItemWithTitle:items.count ? @"HP Scans · Newest first"
+                                                    : @"No PDFs in HP Scans"
+                                 action:nil
+                          keyEquivalent:@""];
+  tip.enabled = NO;
+  for (NSArray *pair in items) {
+    NSURL *url = pair.firstObject;
+    NSMenuItem *i = [m addItemWithTitle:url.lastPathComponent
+                                 action:@selector(reopen:)
+                          keyEquivalent:@""];
+    i.target = self;
+    i.representedObject = url.path;
+    i.image = symbol(@"doc.text", 14);
+  }
+  [m popUpMenuPositioningItem:nil
+                   atLocation:NSMakePoint(0, 0)
+                       inView:reviewButton];
+}
+- (void)reopen:(NSMenuItem *)i {
+  reviewScan(i.representedObject);
 }
 - (void)folder:(id)sender {
   [[NSFileManager defaultManager] createDirectoryAtPath:dir
@@ -421,13 +507,28 @@ static void displayReading(NSString *s) {
   [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:dir]];
 }
 - (void)quit:(id)sender {
-  if (!busy)
-    [NSApp terminate:nil];
+  if (busy)
+    return;
+  if (reviews.count || pending.count) {
+    NSAlert *a = [NSAlert new];
+    a.messageText = @"Close the remaining previews?";
+    a.informativeText = @"The original PDFs stay in HP Scans. Unsaved name "
+                        @"changes will be lost.";
+    [a addButtonWithTitle:@"Keep reviewing"];
+    [a addButtonWithTitle:@"Quit HP Scan"];
+    if ([a runModal] != NSAlertSecondButtonReturn)
+      return;
+  }
+  [NSApp terminate:nil];
 }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
   return busy ? NSTerminateCancel : NSTerminateNow;
 }
 - (void)stop:(id)sender {
+  if (!active && sticky) {
+    [self probe:refresh];
+    return;
+  }
   if (!busy) {
     cancelled = YES;
     stopItem.enabled = NO;
@@ -448,14 +549,6 @@ static void displayReading(NSString *s) {
          @"Files & Folders.");
     return;
   }
-  requestedName = scanName(nameField.stringValue);
-  if (!requestedName) {
-    show(@"Choose a shorter name", @"Use a name like Car insurance. Avoid "
-                                   @"slashes, colons and a leading dot.");
-    [nameField selectText:nil];
-    return;
-  }
-  nameField.enabled = NO;
   duplex = sender == two;
   continuous = repeat.state == NSControlStateValueOn;
   cancelled = NO;
@@ -471,8 +564,7 @@ static void displayReading(NSString *s) {
       runScanner();
     }
     UI(
-        active = busy = continuous = NO; nameField.enabled = YES;
-        requestedName = nil; one.hidden = two.hidden = NO;
+        active = busy = continuous = NO; one.hidden = two.hidden = NO;
         refresh.enabled = repeat.enabled = quitItem.enabled = YES;
         repeat.state = NSControlStateValueOff; [self toggle:repeat];
         stopItem.hidden = YES; bar.button.title = sticky ? @" !" : @"";
@@ -482,6 +574,10 @@ static void displayReading(NSString *s) {
           [self probe:nil];
         } else {
           one.enabled = two.enabled = NO;
+          one.hidden = two.hidden = YES;
+          stopItem.hidden = NO;
+          stopItem.enabled = YES;
+          stopItem.title = @"Check printer again";
           if (!panel.shown)
             [self present:nil];
         });
@@ -489,7 +585,7 @@ static void displayReading(NSString *s) {
 }
 - (void)toggle:(NSButton *)sender {
   subtitle.stringValue = sender.state
-                             ? @"Stop before copying or faxing."
+                             ? @"Each stack starts automatically. Stop to copy."
                              : @"One PDF per stack  ·  Color  ·  300 dpi";
 }
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app
@@ -499,6 +595,28 @@ static void displayReading(NSString *s) {
   return NO;
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
+  [NSNotificationCenter.defaultCenter
+      addObserverForName:NSWindowWillCloseNotification
+                  object:nil
+                   queue:NSOperationQueue.mainQueue
+              usingBlock:^(NSNotification *n) {
+                if (pending.count)
+                  UI(nextReview());
+              }];
+  NSMenu *main = [NSMenu new];
+  NSMenuItem *root = [main addItemWithTitle:@"Edit"
+                                     action:nil
+                              keyEquivalent:@""];
+  NSMenu *edit = [[NSMenu alloc] initWithTitle:@"Edit"];
+  root.submenu = edit;
+  [edit addItemWithTitle:@"Undo" action:@selector(undo:) keyEquivalent:@"z"];
+  [edit addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+  [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+  [edit addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+  [edit addItemWithTitle:@"Select All"
+                  action:@selector(selectAll:)
+           keyEquivalent:@"a"];
+  NSApp.mainMenu = main;
   bar = [NSStatusBar.systemStatusBar
       statusItemWithLength:NSVariableStatusItemLength];
   NSImage *icon = symbol(@"scanner", 16) ?: symbol(@"doc.viewfinder", 16);
@@ -513,41 +631,28 @@ static void displayReading(NSString *s) {
   panel.behavior = NSPopoverBehaviorTransient;
   panel.delegate = self;
   NSViewController *vc = [NSViewController new];
-  vc.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 356, 434)];
+  vc.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 356, 411)];
   panel.contentViewController = vc;
   NSImageView *logo =
       [NSImageView imageViewWithImage:NSApp.applicationIconImage];
-  logo.frame = NSMakeRect(14, 369, 54, 54);
+  logo.frame = NSMakeRect(14, 346, 54, 54);
   [vc.view addSubview:logo];
-  label(@"HP Scan", NSMakeRect(74, 393, 210, 26), 19, NSFontWeightBold);
-  indicator = [[NSImageView alloc] initWithFrame:NSMakeRect(75, 372, 16, 16)];
+  label(@"HP Scan", NSMakeRect(74, 370, 210, 26), 19, NSFontWeightBold);
+  indicator = [[NSImageView alloc] initWithFrame:NSMakeRect(75, 349, 16, 16)];
   [vc.view addSubview:indicator];
   connection =
-      label(@"", NSMakeRect(96, 369, 196, 21), 13, NSFontWeightSemibold);
-  refresh = actionButton(@"", @"arrow.clockwise", NSMakeRect(298, 376, 40, 36),
+      label(@"", NSMakeRect(96, 346, 196, 21), 13, NSFontWeightSemibold);
+  refresh = actionButton(@"", @"arrow.clockwise", NSMakeRect(298, 353, 40, 36),
                          self, @selector(probe:));
   refresh.toolTip = @"Check printer again";
   [refresh setAccessibilityLabel:refresh.toolTip];
-  heading = label(@"", NSMakeRect(22, 326, 318, 30), 20, NSFontWeightSemibold);
-  hint = label(@"", NSMakeRect(22, 269, 314, 55), 13, NSFontWeightRegular);
+  heading = label(@"", NSMakeRect(22, 303, 318, 30), 20, NSFontWeightSemibold);
+  hint = label(@"", NSMakeRect(22, 246, 314, 55), 13, NSFontWeightRegular);
   hint.textColor = NSColor.secondaryLabelColor;
 
-  label(@"PDF name", NSMakeRect(22, 245, 92, 22), 13, NSFontWeightSemibold);
-  label(@"Optional", NSMakeRect(98, 245, 180, 22), 12, NSFontWeightRegular)
-      .textColor = NSColor.secondaryLabelColor;
-  nameField = [[NSTextField alloc] initWithFrame:NSMakeRect(20, 209, 315, 32)];
-  nameField.bezelStyle = NSTextFieldRoundedBezel;
-  nameField.controlSize = NSControlSizeLarge;
-  nameField.font = [NSFont systemFontOfSize:14];
-  nameField.placeholderString = @"Use date and time";
-  nameField.toolTip =
-      @"Leave blank for a timestamp. Repeated names get a number.";
-  nameField.usesSingleLineMode = YES;
-  [nameField setAccessibilityLabel:@"PDF name (optional)"];
-  [vc.view addSubview:nameField];
   for (int i = 0; i < 2; i++) {
     ScanButton *b = [[ScanButton alloc]
-        initWithFrame:NSMakeRect(16 + 164 * i, 121, 160, 83)];
+        initWithFrame:NSMakeRect(16 + 164 * i, 162, 160, 83)];
     b.tag = i;
     b.title = i ? @"Scan both sides" : @"Scan one side";
     b.target = self;
@@ -561,31 +666,32 @@ static void displayReading(NSString *s) {
       one = b;
   }
   stopItem = actionButton(@"Stop waiting", @"stop.circle",
-                          NSMakeRect(20, 138, 316, 45), self, @selector(stop:));
+                          NSMakeRect(20, 179, 316, 45), self, @selector(stop:));
   stopItem.bordered = YES;
   stopItem.hidden = YES;
-  repeat = [NSButton checkboxWithTitle:@"Keep scanning new stacks"
+  repeat = [NSButton checkboxWithTitle:@"Scan more stacks automatically"
                                 target:self
                                 action:@selector(toggle:)];
-  repeat.frame = NSMakeRect(20, 89, 311, 24);
+  repeat.frame = NSMakeRect(20, 130, 311, 24);
   [vc.view addSubview:repeat];
   subtitle = label(@"One PDF per stack  ·  Color  ·  300 dpi",
-                   NSMakeRect(42, 66, 300, 21), 12, NSFontWeightRegular);
+                   NSMakeRect(42, 107, 300, 21), 12, NSFontWeightRegular);
   subtitle.textColor = NSColor.secondaryLabelColor;
   NSBox *line = [NSBox new];
   line.boxType = NSBoxSeparator;
-  line.frame = NSMakeRect(20, 55, 316, 1);
+  line.frame = NSMakeRect(20, 96, 316, 1);
   [vc.view addSubview:line];
-  actionButton(@" Open HP Scans", @"folder", NSMakeRect(12, 10, 143, 34), self,
+  reviewButton =
+      actionButton(@" Review saved scans", @"doc.text.magnifyingglass",
+                   NSMakeRect(13, 53, 330, 35), self, @selector(reviewSaved:));
+  reviewButton.bordered = YES;
+  reviewButton.controlSize = NSControlSizeLarge;
+  actionButton(@" Open HP Scans", @"folder", NSMakeRect(12, 11, 152, 32), self,
                @selector(folder:));
-  quitItem = actionButton(@"Quit", @"power", NSMakeRect(271, 10, 69, 34), self,
+  quitItem = actionButton(@"Quit", @"power", NSMakeRect(271, 11, 69, 32), self,
                           @selector(quit:));
   if ([NSProcessInfo.processInfo.arguments containsObject:@"--show"])
     [self present:nil];
-  if ([NSProcessInfo.processInfo.arguments containsObject:@"--scan-both"])
-    [self begin:two];
-  else if ([NSProcessInfo.processInfo.arguments containsObject:@"--scan-one"])
-    [self begin:one];
 }
 @end
 
@@ -599,7 +705,7 @@ int main(int argc, char **argv) {
       return valid(@(argv[2])) ? 0 : 1;
 
     check = argc > 1 && !strcmp(argv[1], "--check");
-    continuous = argc > 1 && !strcmp(argv[1], "--continuous");
+
     NSString *device =
         [NSString stringWithContentsOfFile:
                       [resources stringByAppendingPathComponent:@"device.txt"]
@@ -607,6 +713,9 @@ int main(int argc, char **argv) {
                                      error:nil];
     NSArray *settings = [device componentsSeparatedByString:@"\n"];
     if (settings.count < 2 || ![settings[1] length])
+      return 1;
+    struct in_addr address;
+    if (inet_pton(AF_INET, [settings[0] UTF8String], &address) != 1)
       return 1;
     host = settings[0];
     uuid = [settings[1] lowercaseString];

@@ -13,6 +13,10 @@ trap 'rm -f "$tmp/key.pem" "$tmp/caps.xml"; rmdir "$tmp"' EXIT
 # First pairing trusts the printer address confirmed on the panel.
 openssl s_client -connect "$ip:443" </dev/null 2>/dev/null | openssl x509 -pubkey -noout > "$tmp/key.pem"
 curl -q --noproxy "*" -kfSs --pinnedpubkey "$tmp/key.pem" --max-time 12 "https://$ip/eSCL/ScannerCapabilities" > "$tmp/caps.xml"
+if grep -q '<!DOCTYPE' "$tmp/caps.xml"; then
+  echo "Unexpected printer response." >&2
+  exit 1
+fi
 uuid=$(xmllint --nonet --xpath 'string(//*[local-name()="UUID"][1])' "$tmp/caps.xml")
 model=$(xmllint --nonet --xpath 'string(//*[local-name()="MakeAndModel"][1])' "$tmp/caps.xml")
 [[ "$uuid" =~ ^[A-Za-z0-9:-]+$ ]] && grep -q 'application/pdf' "$tmp/caps.xml" || { echo 'Expected an eSCL printer with UUID and native PDF support.'; exit 1; }
